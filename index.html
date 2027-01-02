@@ -524,6 +524,10 @@ nav a span{white-space:nowrap}.da,.td.ed{display:flex;gap:10px}.da{padding:0;mar
 .gx{height:44px;min-height:44px;align-items:start}.gx .gk{height:44px}.gx span{position:absolute;top:0;padding-left:5px;font-size:13px;font-weight:800;white-space:nowrap}.gx em{position:absolute;top:22px;text-align:center;font-style:normal;font-size:12px;font-weight:700;color:var(--mute);line-height:20px;font-variant-numeric:tabular-nums}.gx em.now{background:#1d1316;color:#fff;border-radius:6px}
 .gc{display:flex;gap:8px;flex-wrap:wrap}.gc>button{padding:0 14px}.lg i.hol{background:#a9cfc4}.lg i.hf{background:linear-gradient(90deg,#8f2142 50%,#d873a0 50%);width:22px}
 @media(max-width:820px){.gt{--lw:0px}.gr:not(.gx){grid-template-columns:minmax(0,1fr);padding:7px 0}.gr.gh{padding-bottom:0}.gr.gx{grid-template-columns:0 minmax(0,1fr)}.gl{padding:0 0 4px}.gx em:not(.now),.gd span{display:none}.gx em.now{width:22px!important;margin-left:-6px}.gbg b{background:#1d131647}.gc .sg button{padding-inline:10px}.gc{gap:6px;flex-wrap:nowrap}.gc>button{padding:0 11px}.gx .lng:nth-of-type(even){display:none}.gc{width:100%}}
+/* Giao việc từ task và việc con */
+.rs{display:flex;flex-direction:column;gap:6px;align-items:flex-end}.sb{display:flex;align-items:center;gap:10px}.sb label{flex:0 1 auto;min-width:0}.sb input{flex:none}
+.dg{display:inline-flex;align-items:center;gap:6px;flex:none;min-height:34px;padding:2px 11px;font-size:13.5px;font-weight:700;border:0;background:#8a1f3d12;color:var(--act);border-radius:17px}.dg:hover{background:#8a1f3d24}.dg .ic{width:16px;height:16px}.dg.to{background:#8a1f3d;color:#fff}
+@media(max-width:600px){.rs{grid-column:2;flex-direction:row;align-items:center}.sb{justify-content:space-between}.dg{min-height:38px}.act{gap:6px}.act button{padding:0 12px}}
 </style>
 </head>
 <body>
@@ -613,8 +617,8 @@ const K={
   {n:'received',l:'Date received',t:'date',d:now},{n:'due',l:'Due date',t:'date'},{n:'status',l:'Status',t:'st'},{n:'reportedOn',l:'Date reported back',t:'date'},
   {n:'result',l:'Reported result',t:'area',full:1},{...NOTE,full:1}]},
  gives:{one:'Delegated task',st:{sent:'Assigned',doing:'In progress',review:'To review',done:'Done'},end:'done',f:[
-  {n:'title',l:'Task to delegate',req:1,full:1},{n:'who',l:'Assigned to',req:1,t:'pick',nw:'person'},{n:'status',l:'Status',t:'st'},{n:'assigned',l:'Date assigned',t:'date',d:now},{n:'due',l:'Due date',t:'date'},
-  {n:'progress',l:'Progress (%)',t:'num',d:0},{n:'check',l:'Follow-up date',t:'date'},PROJ,LINK,{...NOTE,l:'Requirements and updates',full:1}]},
+  {n:'title',l:'Task to delegate',req:1,full:1},{n:'who',l:'Assigned to',req:1,t:'pick',nw:'person'},{n:'status',l:'Status',t:'st'},{n:'assigned',l:'Date assigned',t:'date',d:now},{n:'begin',l:'Start date',t:'date'},{n:'due',l:'Due date',t:'date'},{n:'check',l:'Follow-up date',t:'date'},
+  {n:'progress',l:'Progress (%), if no subtasks',t:'num',d:0},PROJ,{...LINK,full:1},{n:'subs',l:'Subtasks (one per line)',t:'subs',full:1},{...NOTE,l:'Requirements and updates',full:1}]},
  events:{one:'Event',f:[
   {n:'title',l:'Event name',req:1,full:1},{n:'date',l:'Date',t:'date',req:1,d:now},{n:'until',l:'End date (if several days)',t:'date'},{n:'start',l:'Start time',t:'time'},{n:'end',l:'End time',t:'time'},
   {n:'place',l:'Location',t:'pick',nw:'location'},{n:'people',l:'Attendees'},{...LINK,full:1},{n:'prep',l:'To prepare',t:'area',full:1},{...NOTE,full:1}]}
@@ -631,7 +635,9 @@ const fin=x=>x.status===K[x.k].end;
 const late=x=>!!x.due&&x.due<now()&&!fin(x)&&x.status!=='reported';
 const byDue=(a,b)=>(a.due||'9')<(b.due||'9')?-1:(a.due||'9')>(b.due||'9')?1:({high:0,mid:1,low:2}[a.priority]??1)-({high:0,mid:1,low:2}[b.priority]??1);
 const todos=()=>[...all('directives'),...all('tasks'),...all('gives')];
-const pct=x=>fin(x)?100:x.k==='gives'?Math.max(0,Math.min(100,+x.progress||0)):x.subs?.length?Math.round(x.subs.filter(s=>s.done).length/x.subs.length*100):0;
+// Việc con đã giao giữ mã việc giao ở s.give: xong hay chưa là theo việc giao đó.
+const sg=s=>s.give&&S.gives.get(s.give),sd=s=>sg(s)?sg(s).status==='done':!!s.done;
+const pct=x=>fin(x)?100:x.subs?.length?Math.round(x.subs.filter(sd).length/x.subs.length*100):x.k==='gives'?Math.max(0,Math.min(100,+x.progress||0)):0;
 const kids=id=>[...all('tasks'),...all('gives')].filter(x=>x.directiveId===id);
 const avg=a=>a.length?Math.round(a.reduce((s,x)=>s+pct(x),0)/a.length):0;
 const dpct=x=>x.status==='closed'?100:avg(kids(x.id));
@@ -653,14 +659,15 @@ function meta(x,kind){const p=parent(x),o=[];if(kind)o.push(`<span class="tag ${
  if(x.from)o.push(`<span>${e(x.from)}</span>`);
  if(x.k==='directives'&&x.received)o.push(`<span>Received ${dm(x.received)}</span>`);
  if(x.project)o.push(`<span>${e(x.project)}</span>`);
+ if(x.fromTask&&S.tasks.has(x.fromTask))o.push(`<span>Part of: ${e(cut(S.tasks.get(x.fromTask).title,50))}</span>`);
  if(p)o.push(`<span>Directive: ${e(cut(p.title,50))}</span>`);
  if(x.k==='events')o.push(`<span>${dm(x.date)}${x.until&&x.until>x.date?' to '+dm(x.until):''}</span>`,x.start?`<span class="pill time">${e(x.start)}${x.end?'–'+e(x.end):''}</span>`:'<span>All day</span>',x.place?`<span>${e(x.place)}</span>`:'');
  return`<div class="m">${o.join('')}</div>`}
 function row(x,o={}){
  if(x.k==='events')return`<div class="row x"><div>${title(x)}${meta(x,o.kind)}${x.people?`<div class="m">Attendees: ${e(x.people)}</div>`:''}${x.prep?`<div class="m">Prepare: ${e(x.prep)}</div>`:''}</div></div>`;
  if(x.k==='directives')return drow(x,o);
- const subs=!o.kind&&!fin(x)&&x.subs?.length?`<div class="subs">${x.subs.map((s,i)=>`<label><input type="checkbox" data-c="sub" data-k="tasks" data-id="${e(x.id)}" data-i="${i}"${s.done?' checked':''}><span>${e(s.t)}</span></label>`).join('')}</div>`:'';
- return`<div class="row${fin(x)?' done':''}"><label><input type="checkbox" data-c="done" data-k="${x.k}" data-id="${e(x.id)}" aria-label="Done: ${e(cut(x.title))}"${fin(x)?' checked':''}></label><div>${title(x)}${meta(x,o.kind)}${subs}</div>${stSel(x)}</div>`}
+ const subs=!o.kind&&!fin(x)&&x.subs?.length?`<div class="subs">${x.subs.map((s,i)=>`<div class="sb"><label><input type="checkbox" data-c="sub" data-k="${x.k}" data-id="${e(x.id)}" data-i="${i}"${sd(s)?' checked':''}><span>${e(s.t)}</span></label>${sg(s)?`<button class="dg to" data-a="edit" data-k="gives" data-id="${e(s.give)}" aria-label="Open delegated task: ${e(cut(s.t))}">${ic('gives')}${e(sg(s).who||'')}</button>`:x.k==='tasks'&&!s.done?`<button class="dg" data-a="deleg" data-id="${e(x.id)}" data-i="${i}" aria-label="Delegate subtask: ${e(cut(s.t))}">${ic('gives')}Delegate</button>`:''}</div>`).join('')}</div>`:'';
+ return`<div class="row${fin(x)?' done':''}"><label><input type="checkbox" data-c="done" data-k="${x.k}" data-id="${e(x.id)}" aria-label="Done: ${e(cut(x.title))}"${fin(x)?' checked':''}></label><div>${title(x)}${meta(x,o.kind)}${subs}</div><div class="rs">${stSel(x)}${x.k==='tasks'&&!o.kind&&!fin(x)?`<button class="dg" data-a="deleg" data-id="${e(x.id)}" aria-label="Delegate task: ${e(cut(x.title))}">${ic('gives')}Delegate</button>`:''}</div></div>`}
 function drow(x,o={}){const c=kids(x.id),n=c.filter(fin).length;
  return`<div class="row x${fin(x)?' done':''}"><div>${title(x)}${meta(x,o.kind)}${o.kind?'':c.length?bar(dpct(x))+`<div class="m"><span>${dpct(x)}%</span><span>${n}/${c.length} done</span></div>`:''}${o.full&&!fin(x)?`<div class="kids">${c.sort(byDue).map(y=>`<button data-a="edit" data-k="${y.k}" data-id="${e(y.id)}">${fin(y)?'✓ ':''}${e(cut(y.title,45))}${y.who?' · '+e(y.who):''}</button>`).join('')}<button class="plus" data-a="new" data-k="tasks" data-p="${e(x.id)}">+ My task</button><button class="plus" data-a="new" data-k="gives" data-p="${e(x.id)}">+ Delegate</button></div>`:''}</div>${stSel(x)}</div>`}
 const list=(a,empty,o)=>`<div class="list">${a.length?a.map(x=>row(x,o)).join(''):empty}</div>`;
@@ -710,7 +717,7 @@ function stack(cls,t,note,r,unit,empty){const mx=Math.max(1,...r.map(x=>x.t)),ks
 // Biểu đồ Gantt: gộp công việc, chỉ đạo, việc đã giao và việc hằng ngày trên một trục thời gian.
 U.gw=5;U.g0='';
 function gantt(){const t=now(),N=U.gw*7,a=U.g0||plus(monday(t),-7),z=plus(a,N-1),X=d=>gap(a,d)/N*100,W=100/N,cl=v=>Math.max(0,Math.min(100,v)),out=[],tab=[];let hid=0;
- const span=x=>{const c=x.created?iso(new Date(x.created)):t,end=fin(x)?x.doneOn||x.reportedOn||x.due||c:x.due||[x.begin||'',c,t].sort().at(-1);let s=x.received||x.assigned||x.begin||c;if(s>end)s=end;return{s,end,to:late(x)?t:end}};
+ const span=x=>{const c=x.created?iso(new Date(x.created)):t,end=fin(x)?x.doneOn||x.reportedOn||x.due||c:x.due||[x.begin||'',c,t].sort().at(-1);let s=x.received||x.begin||x.assigned||c;if(s>end)s=end;return{s,end,to:late(x)?t:end}};
  for(const[k,l]of[['directives','Directives'],['tasks','My tasks'],['gives','Delegated']]){const r=all(k).map(x=>({x,...span(x)})).filter(o=>o.s<=z&&o.to>=a||(hid++,false)).sort((p,q)=>fin(p.x)-fin(q.x)||(p.end<q.end?-1:1));if(!r.length)continue;
   out.push(`<div class="gr gh"><div class="gl">${l}<span>${r.length}</span></div></div>`);
   for(const{x,s,end,to}of r){const p=k==='directives'?dpct(x):pct(x),L=cl(X(s)),R=cl(X(to)+W),M=cl(X(end)+W),st=fin(x)?'done':late(x)?'over':'open',w=fin(x)?'Done '+dm(end):x.due?'Due '+dm(x.due):'No due date',who=x.project||x.who||x.from;
@@ -899,35 +906,49 @@ function field(f,v){const id='f_'+f.n,a=`id="${id}" name="${f.n}"`;let h;
  else h=`<input ${a} type="${f.t||'text'}" value="${e(v)}"${f.list?` list="l_${f.n}"`:''} autocomplete="off">`+(f.list?`<datalist id="l_${f.n}">${[...new Set(KS.flatMap(all).map(x=>x[f.n]).filter(Boolean))].map(x=>`<option value="${e(x)}">`).join('')}</datalist>`:'');
  return`<label class="${f.full?'full':''}">${f.l}${f.req?' (required)':''}${h}</label>`}
 const val=(f,o)=>o[f.n]??(typeof f.d==='function'?f.d():f.d)??(f.t==='st'?Object.keys(K[D.k].st)[0]:'');
-function draw(o,w){const n=!D.id;$('form').innerHTML=`<h2 id="dt">${n?'Add new':'Edit '+K[D.k].one.toLowerCase()}</h2>${n?`<div class="seg"><i class="lens" aria-hidden="true"></i>${KS.map(k=>`<button type="button" data-kind="${k}" aria-pressed="${k===D.k}">${K[k].one}</button>`).join('')}</div>`:''}<div class="f">${K[D.k].f.map(f=>field(f,val(f,o))).join('')}</div><p class="late" id="err" role="alert"></p><div class="act">${n?'':'<button type="button" id="del">Delete</button>'}<button type="button" id="cancel">Cancel</button><button class="go" id="save">Save</button></div>`;$('dt').insertAdjacentHTML('afterbegin',ic(D.k));words($('dt'));seg(w);stSeg();$('form').querySelectorAll('.f>label').forEach((x,i)=>x.style.setProperty('--r',i))}
+function draw(o,w){const n=!D.id,sr=D.src;$('form').innerHTML=`<h2 id="dt">${sr?'Delegate '+(sr.i==null?'task':'subtask'):n?'Add new':'Edit '+K[D.k].one.toLowerCase()}</h2>${n&&!sr?`<div class="seg"><i class="lens" aria-hidden="true"></i>${KS.map(k=>`<button type="button" data-kind="${k}" aria-pressed="${k===D.k}">${K[k].one}</button>`).join('')}</div>`:''}<div class="f">${K[D.k].f.map(f=>field(f,val(f,o))).join('')}</div><p class="late" id="err" role="alert"></p><div class="act">${n?'':'<button type="button" id="del">Delete</button>'}${!n&&D.k==='tasks'&&o.status!=='done'?'<button type="button" id="deleg">Delegate</button>':''}<button type="button" id="cancel">Cancel</button><button class="go" id="save">Save</button></div>`;$('dt').insertAdjacentHTML('afterbegin',ic(D.k));words($('dt'));seg(w);stSeg();$('form').querySelectorAll('.f>label').forEach((x,i)=>x.style.setProperty('--r',i))}
 const seg=w=>{const s=$('form').querySelector('.seg');if(s)glide(s.firstChild,w,box(s.querySelector('[aria-pressed=true]')))};
 const grab=()=>Object.fromEntries(K[D.k].f.map(f=>[f.n,$('f_'+f.n).value]));
-function open(k,id,o){D={k,id:id||''};draw(o||{});$('dlg').showModal();seg();if(!id)$('f_title').focus()}
+function open(k,id,o,src){D={k,id:id||'',...(src?{src}:{})};draw(o||{});if(!$('dlg').open)$('dlg').showModal();seg();if(src)($('f_who_s')||$('f_who')).focus();else if(!id)$('f_title').focus()}
+// Chuyển task (i trống) hoặc một việc con thành việc giao: mở bảng giao việc đã điền sẵn, lưu mới đổi.
+function delegate(id,i,x){const s=i==null?null:x.subs[i],c={begin:x.begin||'',due:x.due||'',project:x.project||'',directiveId:x.directiveId||''};
+ open('gives','',s?{...c,title:s.t}:{...c,title:x.title,notes:x.notes||'',subs:x.subs||[],status:x.status==='doing'?'doing':'sent'},s?{id,i:+i,t:s.t}:{id})}
+async function handOver(src,o){const old=S.tasks.get(src.id),g=db.collection('gives').doc().id,d={...o,created:new Date().toISOString()};if(!old)throw 0;
+ if(src.i==null){await write('gives',g,{...d,priority:old.priority||'mid'},'set');try{await write('tasks',src.id,null,'delete')}catch(x){await write('gives',g,null,'delete').catch(()=>{});throw x}
+  return()=>write('tasks',src.id,old,'set').then(()=>write('gives',g,null,'delete')).catch(()=>{})}
+ const i=old.subs?.[src.i]?.t===src.t?src.i:(old.subs||[]).findIndex(s=>s.t===src.t&&!s.give);if(i<0)throw 0;
+ await write('gives',g,{...d,fromTask:src.id},'set');try{await write('tasks',src.id,{subs:old.subs.map((s,j)=>j===i?{...s,give:g}:s)})}catch(x){await write('gives',g,null,'delete').catch(()=>{});throw x}
+ return()=>write('tasks',src.id,{subs:(S.tasks.get(src.id)?.subs||[]).map(({give,...s})=>give===g||!give?s:{...s,give})}).then(()=>write('gives',g,null,'delete')).catch(()=>{})}
 function shut(){D=null;$('dlg').close()}
 
 $('form').addEventListener('click',v=>{const b=v.target.closest('button');if(!b)return;
  if(b.dataset.kind){const o=grab();delete o.status;const w=box($('form').querySelector('.lens'));D.k=b.dataset.kind;draw(o,w);$('f_title').focus()}
  else if(b.id==='cancel')shut();
+ else if(b.id==='deleg'){const x=S.tasks.get(D.id);if(x){const o=grab();delegate(D.id,null,{...x,...o,subs:lines(o.subs,x.subs)})}}
  else if(b.id==='del'){const{k,id}=D,o=S[k].get(id);shut();if(!o)return;write(k,id,null,'delete').then(()=>toast('Deleted.','Undo',()=>write(k,id,o,'set').catch(()=>{})),()=>{})}});
 // Ô chọn dự án, người, địa điểm: chọn tên đã có, hoặc "+" để gõ tên mới; gõ trùng tên cũ thì dùng lại tên cũ.
 $('form').addEventListener('change',v=>{const s=v.target,p=s.dataset.pick;if(p){const i=$(p);i.hidden=s.value!=='+';i.value=i.hidden?s.value:'';if(!i.hidden)i.focus()}
  else if($(s.id+'_s')){const t=s.value.trim().toLowerCase(),o=[...$(s.id+'_s').options].find(x=>x.value&&x.value!=='+'&&x.value.toLowerCase()===t);if(o)s.value=o.value}});
 $('dlg').addEventListener('cancel',()=>{D=null});
+// Giữ trạng thái và liên kết của việc con khi sửa danh sách bằng chữ.
+function lines(v,old){const pool=[...(old||[])];return v.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>{const i=pool.findIndex(s=>s.t===t);return i>=0?pool.splice(i,1)[0]:{t,done:false}})}
 $('form').addEventListener('submit',async v=>{v.preventDefault();if(!D||$('save').disabled)return;const{k,id}=D,o=grab(),err=m=>{$('err').textContent=m};
  for(const f of K[k].f){o[f.n]=o[f.n].trim();if(f.req&&!o[f.n]){err('Please fill in: '+f.l+'.');const i=$('f_'+f.n);(i.hidden?$(i.id+'_s'):i).focus();return}}
- const a=k==='directives'?o.received:k==='gives'?o.assigned:k==='tasks'?o.begin:'';if(a&&o.due&&o.due<a)return err('The due date is before the '+(k==='gives'?'date assigned.':k==='tasks'?'start date.':'date received.'));
+ const a=k==='directives'?o.received:k==='gives'?[o.assigned,o.begin].sort().at(-1):k==='tasks'?o.begin:'';if(a&&o.due&&o.due<a)return err('The due date is before the '+(k==='gives'?(o.begin>o.assigned?'start date.':'date assigned.'):k==='tasks'?'start date.':'date received.'));
  if(k==='events'&&o.until&&o.until<o.date)return err('The end date is before the start date.');
  if(k==='events'&&o.start&&o.end&&o.end<o.start&&!(o.until>o.date))return err('The end time is before the start time.');
- const old=id&&S[k].get(id)||{};
+ const old=id&&S[k].get(id)||(D.src&&D.src.i==null&&S.tasks.get(D.src.id))||{};
  if('progress'in o)o.progress=Math.max(0,Math.min(100,+o.progress||0));
- if('subs'in o){const pool=[...(old.subs||[])];o.subs=o.subs.split('\n').map(s=>s.trim()).filter(Boolean).map(t=>{const i=pool.findIndex(s=>s.t===t);return{t,done:i>=0?!!pool.splice(i,1)[0].done:false}})}
+ if('subs'in o)o.subs=lines(o.subs,old.subs);
  if(o.status&&o.status!==old.status)Object.assign(o,stPatch(k,o,o.status));
  $('save').disabled=true;$('save').textContent='Saving…';err('');const mine=D;
- try{if(id&&S[k].has(id))await write(k,id,o);else await write(k,id||db.collection(k).doc().id,{...o,created:new Date().toISOString()},'set');if(D===mine)shut();toast('Saved.')}
+ try{if(mine.src){const undo=await handOver(mine.src,o);if(D===mine)shut();toast('Delegated to '+o.who+'.','Undo',undo);return}
+  if(id&&S[k].has(id))await write(k,id,o);else await write(k,id||db.collection(k).doc().id,{...o,created:new Date().toISOString()},'set');if(D===mine)shut();toast('Saved.')}
  catch{if(D===mine){err('Could not save. Your text is still here, please try again.');$('save').disabled=false;$('save').textContent='Save'}}});
 
 $('main').addEventListener('click',v=>{const b=v.target.closest('[data-a]');if(!b)return;const{a,k,id,p,d,n}=b.dataset;
  if(a==='edit'){const o=S[k].get(id);if(o)open(k,id,o)}
+ else if(a==='deleg'){const x=S.tasks.get(id);if(x)delegate(id,b.dataset.i??null,x)}
  else if(a==='new')open(k,'',{...(p?{directiveId:p}:{}),...(d?{date:d}:{})});
  else if(a==='board'){U.board=!U.board;try{localStorage.board=U.board?1:''}catch{}render()}
  else if(a==='mon'){const f=parse(U.month+'-01');f.setMonth(f.getMonth()+ +n);U.month=iso(f).slice(0,7);U.day=U.month===now().slice(0,7)?now():U.month+'-01';render()}
@@ -939,7 +960,8 @@ $('main').addEventListener('change',v=>{const t=v.target,{c,k,id,i}=t.dataset;if
  const x=S[k].get(id);if(!x)return;
  if(c==='status')patch(k,id,stPatch(k,x,t.value));
  if(c==='done'){const v0=x.status,pr=x.progress;patch(k,id,stPatch(k,x,t.checked?'done':'doing'));if(t.checked)toast('Marked as done.','Undo',()=>patch(k,id,{status:v0,doneOn:'',...(k==='gives'?{progress:pr??0}:{})}))}
- if(c==='sub')patch(k,id,{subs:x.subs.map((s,j)=>j==i?{...s,done:t.checked}:s)})});
+ if(c==='sub'&&sg(x.subs[i])){const g=x.subs[i].give,y=S.gives.get(g);patch('gives',g,{...stPatch('gives',y,t.checked?'done':'doing'),...(t.checked?{}:{progress:0})})}
+ else if(c==='sub')patch(k,id,{subs:x.subs.map((s,j)=>j==i?{...s,done:t.checked}:s)})});
 $('q').addEventListener('input',()=>{U.q=$('q').value;render()});
 $('add').addEventListener('click',()=>U.view==='hang-ngay'&&$('d_new')?$('d_new').focus():open(VIEWS.find(v=>v[0]===U.view)[2]||'tasks','',U.view==='lich'?{date:U.day}:{}));
 addEventListener('hashchange',route);
@@ -947,7 +969,7 @@ addEventListener('resize',()=>{if($('nav').firstChild)nav(true);if(D)seg()});doc
 let me='';const hello=()=>{const z=headText();if(z){if($('hi').innerHTML!==z)$('hi').innerHTML=z;return}const d=new Date(),n=ready?todos().filter(x=>x.due&&x.due<=now()&&!fin(x)&&x.status!=='reported').length:0;$('hi').innerHTML=`<b>Hello${me?', '+e(me):''}!</b><span>Today is ${['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][d.getDay()]}, ${dsh(iso(d))} ${d.getFullYear()}.${n?' '+cnt(n,'item')+' due or overdue.':''}</span>`};hello();
 let today=now();setInterval(()=>{if(now()!==today){if(U.dd===today)U.dd=now();today=now();hello();render()}},60000);
 
-$('csv').addEventListener('click',async()=>{const c=[['Type',x=>K[x.k].one],['Title',x=>x.title],['Status',x=>K[x.k].st?.[x.status]],['Given by',x=>x.from],['Assigned to',x=>x.who],['Project',x=>x.project],['Date received / assigned / started / held',x=>x.received||x.assigned||x.begin||x.date],['Due / end date',x=>x.due||x.until],['Time',x=>[x.start,x.end].filter(Boolean).join('-')],['Progress %',x=>x.k==='events'?'':x.k==='directives'?dpct(x):pct(x)],['Related directive',x=>parent(x)?.title],['Location',x=>x.place],['Attendees',x=>x.people],['To prepare',x=>x.prep],['Result',x=>x.result],['Subtasks',x=>(x.subs||[]).map(s=>(s.done?'[x] ':'[ ] ')+s.t).join('\n')],['Notes',x=>x.notes]];
+$('csv').addEventListener('click',async()=>{const c=[['Type',x=>K[x.k].one],['Title',x=>x.title],['Status',x=>K[x.k].st?.[x.status]],['Given by',x=>x.from],['Assigned to',x=>x.who],['Project',x=>x.project],['Date received / assigned / started / held',x=>x.received||x.assigned||x.begin||x.date],['Due / end date',x=>x.due||x.until],['Time',x=>[x.start,x.end].filter(Boolean).join('-')],['Progress %',x=>x.k==='events'?'':x.k==='directives'?dpct(x):pct(x)],['Related directive',x=>parent(x)?.title],['Location',x=>x.place],['Attendees',x=>x.people],['To prepare',x=>x.prep],['Result',x=>x.result],['Subtasks',x=>(x.subs||[]).map(s=>(sd(s)?'[x] ':'[ ] ')+s.t+(sg(s)?' ('+sg(s).who+')':'')).join('\n')],['Notes',x=>x.notes]];
  const q=s=>'"'+String(s??'').replace(/"/g,'""')+'"';
  try{await dl.save({filename:'work-manager-'+now()+'.csv',data:'\ufeff'+[c.map(x=>q(x[0])).join(','),...[...KS,'days'].flatMap(all).map(x=>c.map(y=>q(y[1](x))).join(','))].join('\r\n')})}catch(x){if(x?.code!=='declined')toast('Could not download the file. Please try again later.')}});
 let dl=null;
@@ -1007,7 +1029,7 @@ async function start(h){
  const timer=setTimeout(()=>{if(!dead)say('Not connected to your data yet. What you see may be out of date; still trying.')},10000);
  for(const k of [...KS,'days'])db.collection(k).onSnapshot(s=>{S[k]=new Map(s.docs.map(d=>[d.id,d.data()]));if(!s.metadata.fromCache)sure.add(k);if(!s.metadata.fromCache||s.docs.length)got.add(k);
   if(sure.size>KS.length&&!dead){clearTimeout(timer);say('')}
-  if(got.size>KS.length||sure.size>KS.length||ready){const first=!ready;ready=true;if(!dead)$('add').disabled=false;render();if(first&&h?.D){open(h.D.k,h.D.id,h.o)}}
+  if(got.size>KS.length||sure.size>KS.length||ready){const first=!ready;ready=true;if(!dead)$('add').disabled=false;render();if(first&&h?.D){open(h.D.k,h.D.id,h.o,h.D.src)}}
  },()=>{dead=true;clearTimeout(timer);$('add').disabled=true;say('Lost the connection to your data. Please reload the page.')});
 }
 window.claude?.hot?.snapshot?.(()=>D?{D,o:grab()}:{});
